@@ -2,7 +2,7 @@ const near=(x)=>Math.abs(x)<1e-8?0:x;
 export function derive(state){
  const tasks=new Map(),lots=new Map(),history=state.history.map(h=>({...h}));let cash=0,realized=0,cutGrams=0,initialCutLoss=0,allocated=0,improvement=0;
  for(const e of state.entries){
-  if(e.type==='cut'){const net=e.amount-e.fee,loss=e.grams*e.oldUnit-net;tasks.set(e.id,{id:e.id,date:e.date,bank:e.bank,grams:e.grams,net,initialLoss:loss,remaining:loss,received:0,finalGrams:0,active:true});cash+=net;cutGrams+=e.grams;initialCutLoss+=loss;}
+  if(e.type==='cut'){const net=e.amount-e.fee,loss=e.grams*e.oldUnit-net;tasks.set(e.id,{id:e.id,date:e.date,bank:e.bank,grams:e.grams,net,saleUnit:e.unit,maxBuyUnit:net/e.grams,initialLoss:loss,remaining:loss,received:0,finalGrams:0,active:true});cash+=net;cutGrams+=e.grams;initialCutLoss+=loss;}
   if(e.type==='tbuy'){lots.set(e.id,{id:e.id,date:e.date,bank:e.bank,grams:e.grams,open:e.grams,amount:e.amount,unit:e.unit});cash-=e.amount+e.fee;}
   if(e.type==='tsell'){const lot=lots.get(e.sourceId);if(!lot||e.grams>lot.open+1e-7)throw Error('卖出克数超过对应做T持仓');const cost=lot.amount*e.grams/lot.grams;lot.open=near(lot.open-e.grams);const pnl=e.amount-e.fee-cost;cash+=e.amount-e.fee;realized+=pnl;const active=[...tasks.values()].filter(t=>t.active&&t.remaining>1e-8);const total=active.reduce((s,t)=>s+t.remaining,0);if(total>0){const applied=pnl>0?Math.min(pnl,total):pnl;let left=applied;active.forEach((t,i)=>{const share=i===active.length-1?left:applied*t.remaining/total;t.remaining=near(t.remaining-share);t.received+=share;allocated+=share;left-=share;});}}
   if(e.type==='final'){cash-=e.amount+e.fee;const t=tasks.get(e.taskId);if(t){t.finalGrams+=e.grams;improvement+=(t.net/t.grams-(e.amount+e.fee)/e.grams)*e.grams;}}
