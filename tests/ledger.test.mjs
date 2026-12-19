@@ -1,0 +1,12 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {seedState} from '../data.js';import {derive,addEntry,completeTask} from '../ledger.js';
+test('seed dashboard uses handwritten amounts and fees',()=>{const d=derive(seedState());assert.equal(d.cutGrams,36.616);assert.equal(Math.round(d.initialCutLoss*100)/100,1162.91);assert.equal(Math.round(d.remainingDebt*100)/100,1088.76);assert.equal(Math.round(d.cash*100)/100,13863);assert.equal(d.tGrams,19.092);assert.equal(Math.round(d.breakEvenSell*100)/100,788.82);});
+test('loss on T sell increases debt and cash returns',()=>{let s=seedState();s=addEntry(s,{id:'O2',type:'tsell',sourceId:'I2',date:'2026-12-19',bank:'民生银行',grams:1,unit:780,amount:780,fee:3.12});assert(derive(s).remainingDebt>derive(seedState()).remainingDebt);assert.equal(derive(s).tGrams,18.092);});
+test('one task completion keeps other tasks and cash',()=>{const d=derive(completeTask(seedState(),'G1'));assert.equal(d.activeTasks.length,2);assert(d.cash>0);assert(d.history.some(h=>h.sourceTaskId==='G1'));});
+test('profit is allocated in proportion to remaining loss',()=>{const d=derive(seedState()),tasks=d.activeTasks;for(const t of tasks)assert(Math.abs(t.received/d.allocated-t.initialLoss/d.initialCutLoss)<1e-8)});
+test('cash uses cut proceeds then shows negative idle money',()=>{let s=seedState();s=addEntry(s,{id:'I3',type:'tbuy',date:'2026-12-19',bank:'未指定',grams:20,unit:1000,amount:20000,fee:0});const d=derive(s);assert.equal(d.cash,0);assert.equal(Math.round(d.idleMoney),-6137)});
+test('partial sale keeps remaining lot quantity',()=>{let s=seedState();s=addEntry(s,{id:'O2',type:'tsell',sourceId:'I2',date:'2026-12-19',bank:'未指定',grams:2,unit:800,amount:1600,fee:6.4});assert.equal(derive(s).openLots.find(l=>l.id==='I2').open,17.092)});
+import {exportState,importState} from '../data.js';
+import {reactivateHistory} from '../ledger.js';
+test('backup round trip preserves seeded ledger',()=>{const s=seedState();assert.deepEqual(importState(exportState(s)),s)});
+test('historical loss can be activated for common repayment',()=>{const d=derive(reactivateHistory(seedState(),'H-2026-09'));assert.equal(d.activeTasks.length,4);assert.equal(d.historicalLoss,0);assert.equal(Math.round(d.remainingDebt*100)/100,5365.55)});
+test('closing last active task clears its strategy cash',()=>{let s=seedState();for(const id of ['G1','G2','G3'])s=completeTask(s,id);const d=derive(s);assert.equal(d.activeTasks.length,0);assert.equal(d.cash,0)});
